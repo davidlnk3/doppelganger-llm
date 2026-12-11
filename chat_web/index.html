@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chat with your Doppelganger</title>
+<style>
+  :root {
+    --green: #7c5cff; --header: #ffffff; --out: #e9e3ff; --in: #ffffff;
+    --text: #1d1b26; --muted: #6e6a80; --bg: #f3f1f8; --tick-read: #7c5cff;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; color: var(--text); background: #dcd8e8; }
+  .app { max-width: 900px; height: 100%; margin: 0 auto; display: flex; flex-direction: column; background: var(--bg); box-shadow: 0 0 20px rgba(0,0,0,.15); }
+
+  header { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: var(--header); border-bottom: 1px solid #e9edef; }
+  .avatar { width: 40px; height: 40px; border-radius: 50%; background: #6b7c85; color: #fff; display: grid; place-items: center; font-weight: 600; font-size: 18px; flex: none; }
+  .who { flex: 1; min-width: 0; }
+  .who .name { font-size: 16px; }
+  .who .status { font-size: 13px; color: var(--muted); height: 16px; }
+  .who .status.typing { color: var(--green); }
+  header button { background: none; border: none; font-size: 20px; color: #54656f; cursor: pointer; padding: 6px; border-radius: 50%; }
+  header button:hover { background: #e2e5e8; }
+
+  #chat { flex: 1; overflow-y: auto; padding: 16px 6%; display: flex; flex-direction: column; gap: 2px;
+    background-color: var(--bg);
+    background-image: radial-gradient(rgba(0,0,0,.035) 1px, transparent 1px), radial-gradient(rgba(0,0,0,.025) 1px, transparent 1px);
+    background-size: 22px 22px, 22px 22px; background-position: 0 0, 11px 11px; }
+
+  .day { align-self: center; background: #fff; color: var(--muted); font-size: 12.5px; padding: 5px 12px; border-radius: 8px; margin: 10px 0; box-shadow: 0 1px .5px rgba(11,20,26,.13); }
+  .notice { align-self: center; background: #ffeecd; color: #54656f; font-size: 12.5px; padding: 6px 12px; border-radius: 8px; margin: 8px 0; text-align: center; max-width: 85%; }
+
+  .msg { max-width: 65%; padding: 6px 7px 8px 9px; border-radius: 7.5px; font-size: 14.2px; line-height: 19px; position: relative; box-shadow: 0 1px .5px rgba(11,20,26,.13); white-space: pre-wrap; word-wrap: break-word; }
+  .msg.in { align-self: flex-start; background: var(--in); }
+  .msg.out { align-self: flex-end; background: var(--out); }
+  .msg.first { margin-top: 8px; }
+  .msg.first.in { border-top-left-radius: 0; }
+  .msg.first.out { border-top-right-radius: 0; }
+  .msg.first.in::before, .msg.first.out::before { content: ""; position: absolute; top: 0; width: 8px; height: 13px; }
+  .msg.first.in::before { left: -8px; background: linear-gradient(to bottom left, var(--in) 50%, transparent 50%); }
+  .msg.first.out::before { right: -8px; background: linear-gradient(to bottom right, var(--out) 50%, transparent 50%); }
+  .meta { float: right; margin: 6px 0 -6px 10px; font-size: 11px; color: var(--muted); display: inline-flex; gap: 3px; align-items: center; }
+  .ticks { font-size: 12px; letter-spacing: -4px; padding-right: 4px; }
+  .ticks.read { color: var(--tick-read); }
+
+  .media { color: var(--muted); font-style: italic; }
+  .sticker { font-size: 64px; line-height: 72px; background: none !important; box-shadow: none !important; padding: 0 !important; }
+  .sticker::before { display: none; }
+  .audio { display: inline-flex; align-items: center; gap: 8px; min-width: 200px; }
+  .audio .play { font-size: 18px; color: #54656f; }
+  .audio .wave { flex: 1; height: 4px; border-radius: 2px; background: linear-gradient(90deg, #8696a0 0 10%, #c5ccd0 10%); }
+  .audio .dur { font-size: 11px; color: var(--muted); }
+
+  footer { display: flex; align-items: flex-end; gap: 8px; padding: 8px 12px; background: var(--header); }
+  #input { flex: 1; resize: none; border: none; outline: none; border-radius: 8px; padding: 10px 12px; font: inherit; font-size: 15px; max-height: 120px; background: #fff; }
+  #send { width: 42px; height: 42px; border-radius: 50%; border: none; background: var(--green); color: #fff; font-size: 18px; cursor: pointer; flex: none; }
+  #send:hover { filter: brightness(1.05); }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <img class="avatar" src="avatar.svg" alt="Doppelganger">
+    <div class="who">
+      <div class="name">Doppelganger</div>
+      <div class="status" id="status">online</div>
+    </div>
+    <button id="clear" title="Clear chat">🗑</button>
+  </header>
+
+  <div id="chat"></div>
+
+  <footer>
+    <textarea id="input" rows="1" placeholder="Type a message"></textarea>
+    <button id="send" title="Send">➤</button>
+  </footer>
+</div>
+
+<script>
+// ---- Settings ----
+const OLLAMA_URL = "http://localhost:11434/api/chat";
+const MODEL = "clone";          // name used in Ollama (ollama create clone -f Modelfile)
+const SEP = "\n<|msg|>\n";      // separator between messages in one turn (same as in training)
+const WAIT_MS = 2000;           // wait after your last message before replying (in case you send several)
+const CONV_GAP_MS = 24 * 3600 * 1000;  // same as in training: after 24 h it is a new conversation
+const MAX_CHARS = 6000;         // max context sent to the model (same as in training)
+const STORAGE_KEY = "clone_chat_history";
+
+const MEDIA = {
+  "[photo]": "📷 Photo", "[video]": "🎥 Video", "[gif]": "GIF", "[video note]": "🎥 Video note",
+  "[document]": "📄 Document", "[contact]": "👤 Contact", "[location]": "📍 Location",
+  "[call]": "📞 Missed call",
+};
+const STICKERS = ["😂", "🤣", "😎", "👍", "🔥", "🙃", "😅", "🫡", "💀", "🥲"];
+
+// ---- State ----
+let history = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");  // {role: "user"|"assistant", text, ts}
+let busy = false, timer = null;
+
+const chat = document.getElementById("chat");
+const input = document.getElementById("input");
+const statusEl = document.getElementById("status");
+
+const save = () => localStorage.setItem(STORAGE_KEY, JSON.stringify(history));
+const hhmm = ts => new Date(ts).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+const dayLabel = ts => {
+  const d = new Date(ts), today = new Date();
+  const yest = new Date(); yest.setDate(today.getDate() - 1);
+  if (d.toDateString() === today.toDateString()) return "TODAY";
+  if (d.toDateString() === yest.toDateString()) return "YESTERDAY";
+  return d.toLocaleDateString();
+};
+const esc = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+// ---- Rendering ----
+function render() {
+  chat.innerHTML = "";
+  let lastDay = null, lastRole = null;
+  history.forEach((m, i) => {
+    const day = dayLabel(m.ts);
+    if (day !== lastDay) { addDay(day); lastDay = day; lastRole = null; }
+    const answered = history.slice(i + 1).some(x => x.role === "assistant");
+    addBubble(m, m.role !== lastRole, answered || (busy && m.role === "user"));
+    lastRole = m.role;
+  });
+  chat.scrollTop = chat.scrollHeight;
+}
+
+function addDay(label) {
+  const d = document.createElement("div");
+  d.className = "day"; d.textContent = label;
+  chat.appendChild(d);
+}
+
+function notice(text) {
+  const d = document.createElement("div");
+  d.className = "notice"; d.textContent = text;
+  chat.appendChild(d);
+  chat.scrollTop = chat.scrollHeight;
+}
+
+function addBubble(m, first, read) {
+  const div = document.createElement("div");
+  const out = m.role === "user";
+  div.className = `msg ${out ? "out" : "in"}${first ? " first" : ""}`;
+  const t = m.text.trim();
+  const meta = `<span class="meta">${hhmm(m.ts)}${out ? `<span class="ticks${read ? " read" : ""}">✓✓</span>` : ""}</span>`;
+
+  if (t === "[sticker]") {
+    div.classList.add("sticker");
+    div.textContent = STICKERS[Math.abs(hash(m.ts + t)) % STICKERS.length];
+  } else if (t === "[audio]") {
+    const secs = 3 + Math.abs(hash(m.ts + "a")) % 40;
+    div.innerHTML = `<span class="audio"><span class="play">▶</span><span class="wave"></span><span class="dur">0:${String(secs).padStart(2, "0")}</span></span>${meta}`;
+  } else {
+    let html = esc(t);
+    for (const [k, v] of Object.entries(MEDIA)) html = html.split(esc(k)).join(`<span class="media">${v}</span>`);
+    html = html.split("[sticker]").join("😂").split("[audio]").join(`<span class="media">🎤 Voice message</span>`);
+    div.innerHTML = html + meta;
+  }
+  chat.appendChild(div);
+}
+
+function hash(s) { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) | 0; return h; }
+
+// ---- Context for the model (same format as training) ----
+function buildMessages() {
+  // only the current conversation: since the last 24 h gap
+  let start = 0;
+  for (let i = 1; i < history.length; i++) if (history[i].ts - history[i - 1].ts >= CONV_GAP_MS) start = i;
+  const turns = [];
+  for (const m of history.slice(start)) {
+    const last = turns[turns.length - 1];
+    if (last && last.role === m.role) last.content += SEP + m.text;
+    else turns.push({ role: m.role, content: m.text });
+  }
+  // drop the oldest turns if it is too long, and always start with one of your turns
+  let size = turns.reduce((s, t) => s + t.content.length, 0);
+  while (turns.length > 1 && size > MAX_CHARS) size -= turns.shift().content.length;
+  while (turns.length && turns[0].role !== "user") turns.shift();
+  return turns;  // the system prompt comes from Ollama (Modelfile)
+}
+
+// ---- Send and reply ----
+function send() {
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = ""; autosize();
+  history.push({ role: "user", text, ts: Date.now() });
+  save(); render();
+  clearTimeout(timer);
+  timer = setTimeout(respond, WAIT_MS);
+}
+
+async function respond() {
+  if (busy || !history.length || history[history.length - 1].role !== "user") return;
+  busy = true; setStatus(true); render();
+  try {
+    const res = await fetch(OLLAMA_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model: MODEL, messages: buildMessages(), stream: false, options: { num_predict: 256 } }),
+    });
+    if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+    const data = await res.json();
+    const parts = (data.message?.content || "").split("<|msg|>").map(s => s.trim()).filter(Boolean);
+    for (const p of parts) {
+      await sleep(Math.min(400 + p.length * 35, 2500));  // "typing..." between messages
+      history.push({ role: "assistant", text: p, ts: Date.now() });
+      save(); render(); setStatus(true);
+    }
+  } catch (e) {
+    notice(`Could not reach the model (${e.message}). Is Ollama running and the "${MODEL}" model created?`);
+  } finally {
+    busy = false; setStatus(false); render();
+    // if you wrote something while it was replying, answer that too
+    if (history.length && history[history.length - 1].role === "user") timer = setTimeout(respond, WAIT_MS);
+  }
+}
+
+function setStatus(typing) {
+  statusEl.textContent = typing ? "typing..." : "online";
+  statusEl.classList.toggle("typing", typing);
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+function autosize() { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 120) + "px"; }
+
+input.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } });
+input.addEventListener("input", autosize);
+document.getElementById("send").addEventListener("click", send);
+document.getElementById("clear").addEventListener("click", () => {
+  if (confirm("Clear the chat?")) { history = []; save(); render(); }
+});
+
+render();
+input.focus();
+</script>
+</body>
+</html>

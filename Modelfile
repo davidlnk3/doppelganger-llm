@@ -1,0 +1,32 @@
+# Ollama model definition. Put your GGUF in ./models/ and update the FROM line, then:
+#   ollama create clone -f Modelfile
+FROM ./models/your-model.Q4_K_M.gguf
+
+# Same chat format used in training (Unsloth's Llama 3.1 template, with its date lines in the system turn).
+# Note: Ollama's /api/chat (used by chat_web) uses the template embedded in the GGUF instead,
+# which is the same one; this TEMPLATE only matters for raw completions.
+TEMPLATE """{{- range $i, $_ := .Messages }}
+{{- $last := eq (len (slice $.Messages $i)) 1 }}
+{{- if eq .Role "system" }}<|start_header_id|>system<|end_header_id|>
+
+Cutting Knowledge Date: December 2023
+Today Date: 26 July 2024
+
+{{ .Content }}<|eot_id|>
+{{- else }}<|start_header_id|>{{ .Role }}<|end_header_id|>
+
+{{ .Content }}<|eot_id|>
+{{- end }}
+{{- if and $last (ne .Role "assistant") }}<|start_header_id|>assistant<|end_header_id|>
+
+{{ end }}
+{{- end }}"""
+
+# Must be exactly the system prompt used in your dataset
+SYSTEM """You are YOUR NAME. You reply to WhatsApp messages the way YOUR NAME would."""
+
+PARAMETER temperature 0.7
+PARAMETER top_p 0.9
+PARAMETER num_ctx 4096
+PARAMETER stop "<|eot_id|>"
+PARAMETER stop "<|start_header_id|>"

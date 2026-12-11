@@ -1,0 +1,12 @@
+# Your private data: never commit it
+chats/
+*.zip
+*.jsonl
+models/
+*.gguf
+lora_model/
+outputs/
+
+__pycache__/
+.DS_Store
+.ipynb_checkpoints/

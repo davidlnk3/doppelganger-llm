@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3b4a54"/>
+      <stop offset="1" stop-color="#111b21"/>
+    </linearGradient>
+    <clipPath id="c"><circle cx="50" cy="50" r="50"/></clipPath>
+  </defs>
+  <g clip-path="url(#c)">
+    <rect width="100" height="100" fill="url(#bg)"/>
+    <!-- the double: translucent and shifted -->
+    <g fill="#9fb3bf" opacity="0.4" transform="translate(-14,0)">
+      <circle cx="50" cy="40" r="17"/>
+      <path d="M18 100 C18 72 32 62 50 62 C68 62 82 72 82 100 Z"/>
+    </g>
+    <circle cx="31" cy="39" r="2.3" fill="#ff4d4d"/>
+    <circle cx="40" cy="39" r="2.3" fill="#ff4d4d"/>
+    <!-- the original -->
+    <g fill="#e9edef" transform="translate(10,0)">
+      <circle cx="50" cy="40" r="17"/>
+      <path d="M18 100 C18 72 32 62 50 62 C68 62 82 72 82 100 Z"/>
+    </g>
+  </g>
+</svg>
